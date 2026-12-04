@@ -45,6 +45,10 @@ class TodoTests(unittest.TestCase):
         self.assertEqual(app.delete_task(2), "Check inventory")
         self.assertEqual(app.todos, ["Call carrier", "Call carrier"])
 
+    def test_delete_from_empty_list(self):
+        self.assertIsNone(app.delete_task(1))
+        self.assertEqual(app.todos, [])
+
     def test_save_writes_valid_csv(self):
         app.todos.extend(['Check bay 2, gate "A"', "Llamar a José"])
         app.save_todos()
@@ -52,7 +56,7 @@ class TodoTests(unittest.TestCase):
             self.assertEqual(list(csv.reader(file)), [[title] for title in app.todos])
 
     def test_load_replaces_the_active_list(self):
-        self.csv_path.write_text('Dispatch\n"Check bay 2, gate ""A"""\n', encoding="utf-8")
+        self.csv_path.write_text('  Dispatch  \n"Check bay 2, gate ""A"""\n', encoding="utf-8")
         app.todos.append("Old task")
         app.load_todos()
         self.assertEqual(app.todos, ["Dispatch", 'Check bay 2, gate "A"'])
@@ -62,10 +66,20 @@ class TodoTests(unittest.TestCase):
 
     def test_invalid_csv_does_not_replace_active_tasks(self):
         app.todos.append("Call carrier")
-        self.csv_path.write_text("Dispatch\nunexpected,extra field\n", encoding="utf-8")
-        with self.assertRaises(ValueError):
-            app.load_todos()
-        self.assertEqual(app.todos, ["Call carrier"])
+        for bad_row in ("unexpected,extra field\n", "\n", "   \n"):
+            with self.subTest(bad_row=bad_row):
+                self.csv_path.write_text(f"Dispatch\n{bad_row}", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    app.load_todos()
+                self.assertEqual(app.todos, ["Call carrier"])
+
+    def test_csv_round_trip_preserves_embedded_newline(self):
+        title = "Call carrier\nConfirm dispatch time"
+        app.add_one_task(title)
+        app.save_todos()
+        app.todos.clear()
+        app.load_todos()
+        self.assertEqual(app.todos, [title])
 
     def run_cli(self, commands):
         return subprocess.run(
@@ -96,6 +110,13 @@ class TodoTests(unittest.TestCase):
         self.assertIn("No pending tasks.", second_run)
         self.assertIn("Loaded tasks from todos.csv.", second_run)
         self.assertIn('1. Call carrier\n2. Gate "A", bay 2', second_run)
+
+    def test_cli_handles_empty_list_and_title(self):
+        output = self.run_cli("3\n1\n\n2\n6\n")
+        self.assertEqual(output.count("No pending tasks."), 2)
+        self.assertIn("Enter a task title.", output)
+        self.assertNotIn("Task position to delete:", output)
+        self.assertNotIn("Task added.", output)
 
 
 if __name__ == "__main__":

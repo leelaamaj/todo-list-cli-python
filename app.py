@@ -46,9 +46,10 @@ def load_todos():
     with TODO_FILE.open(newline="", encoding="utf-8") as file:
         loaded_todos = []
         for row in csv.reader(file, strict=True):
-            if len(row) != 1 or not row[0].strip():
+            title = row[0].strip() if len(row) == 1 else ""
+            if not title:
                 raise ValueError("Expected one nonblank task title per CSV row.")
-            loaded_todos.append(row[0])
+            loaded_todos.append(title)
     todos[:] = loaded_todos
 
 
